@@ -1,0 +1,45 @@
+# XcodeGen spec — for contributors who prefer a full Xcode project.
+#
+#   brew install xcodegen && xcodegen generate
+#
+# Not required for building: Scripts/build.sh (direct swiftc) and plain
+# `swift build` (with a healthy toolchain) both work without Xcode.
+# NOTE: authored as a convenience; this machine has no Xcode, so the spec
+# is untested — file an issue if generation needs tweaks.
+
+name: PulseBar
+options:
+  bundleIdPrefix: dev.pulsebar
+  deploymentTarget:
+    macOS: "14.0"
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    MACOSX_DEPLOYMENT_TARGET: "14.0"
+
+targets:
+  MonitorKit:
+    type: framework
+    platform: macOS
+    sources: [Sources/MonitorKit]
+
+  PulseBar:
+    type: application
+    platform: macOS
+    sources: [Sources/PulseBar]
+    dependencies:
+      - target: MonitorKit
+    info:
+      path: Resources/Info.plist
+      properties:
+        LSUIElement: true
+        CFBundleIdentifier: dev.pulsebar.PulseBar
+
+  MonitorKitTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources: [Tests/MonitorKitTests]
+    dependencies:
+      - target: MonitorKit
