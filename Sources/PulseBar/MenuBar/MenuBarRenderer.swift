@@ -82,8 +82,21 @@ enum MenuBarRenderer {
         /// Vertical offset of the plot from the bottom.
         static let graphBaseline: CGFloat = 1.5
 
+        /// Two-row compact layout: CPU on top, GPU below. Keeping both
+        /// rows inside the normal status-bar height trades vertical space
+        /// for a much narrower item without dropping graphs or values.
+        static let stackedHeight: CGFloat = 18
+        static let stackedRowHeight: CGFloat = 9
+        static let stackedRowGap: CGFloat = 0
+        static let stackedGraphWidth: CGFloat = 27
+        static let stackedGraphHeight: CGFloat = 7
+        static let stackedLabelGap: CGFloat = 2
+        static let stackedValueGap: CGFloat = 3
+
         static let captionFont = NSFont.systemFont(ofSize: 7, weight: .semibold)
         static let valueFont = NSFont.monospacedDigitSystemFont(ofSize: 10.5, weight: .medium)
+        static let stackedCaptionFont = NSFont.systemFont(ofSize: 6.5, weight: .bold)
+        static let stackedValueFont = NSFont.monospacedDigitSystemFont(ofSize: 6.5, weight: .medium)
     }
 
     // MARK: - Public API
@@ -95,6 +108,14 @@ enum MenuBarRenderer {
 
         // Monochrome unless both accents are provided.
         let monochrome = content.cpuColor == nil && content.gpuColor == nil
+
+        // Compact graph + text uses the menu bar's height instead of its
+        // scarce width: CPU is the upper row and GPU the lower row.
+        if style == .graphAndText,
+           !content.showCaptions,
+           (content.gpuText != nil || !content.gpuSeries.isEmpty) {
+            return renderStackedGraphAndText(content: content, monochrome: monochrome)
+        }
 
         var sections: [[Element]] = []
 
@@ -130,6 +151,105 @@ enum MenuBarRenderer {
         }
 
         return render(sections: sections, monochrome: monochrome)
+    }
+
+    /// Renders two tiny but legible metric rows in one status item:
+    /// `C [graph] 47%` above `G [graph] 82%`.
+    private static func renderStackedGraphAndText(
+        content: Content,
+        monochrome: Bool
+    ) -> NSImage {
+        let labelWidth = max(
+            attributed("C", font: Layout.stackedCaptionFont, color: .black).size().width,
+            attributed("G", font: Layout.stackedCaptionFont, color: .black).size().width
+        )
+        let valueWidth = attributed(
+            "100%", font: Layout.stackedValueFont, color: .black
+        ).size().width
+        let width = ceil(
+            labelWidth + Layout.stackedLabelGap
+                + Layout.stackedGraphWidth + Layout.stackedValueGap
+                + valueWidth
+        )
+        let size = NSSize(width: width, height: Layout.stackedHeight)
+
+        let image = NSImage(size: size, flipped: false) { _ in
+            drawStackedRow(
+                label: "C",
+                value: content.cpuText ?? "--%",
+                series: content.cpuSeries,
+                capacity: content.cpuSeriesCapacity,
+                tint: content.cpuColor,
+                originY: Layout.stackedRowHeight + Layout.stackedRowGap,
+                labelWidth: labelWidth,
+                valueWidth: valueWidth,
+                monochrome: monochrome
+            )
+            drawStackedRow(
+                label: "G",
+                value: content.gpuText ?? "--%",
+                series: content.gpuSeries,
+                capacity: content.gpuSeriesCapacity,
+                tint: content.gpuColor,
+                originY: 0,
+                labelWidth: labelWidth,
+                valueWidth: valueWidth,
+                monochrome: monochrome
+            )
+            return true
+        }
+        image.isTemplate = monochrome
+        image.accessibilityDescription = [
+            "CPU \(content.cpuText ?? "unknown")",
+            "GPU \(content.gpuText ?? "unknown")",
+        ].joined(separator: ", ")
+        return image
+    }
+
+    private static func drawStackedRow(
+        label: String,
+        value: String,
+        series: [Double],
+        capacity: Int,
+        tint: NSColor?,
+        originY: CGFloat,
+        labelWidth: CGFloat,
+        valueWidth: CGFloat,
+        monochrome: Bool
+    ) {
+        let rowInk = ink(monochrome: monochrome)
+        let labelString = attributed(
+            label,
+            font: Layout.stackedCaptionFont,
+            color: rowInk.withAlphaComponent(monochrome ? 0.8 : 0.65)
+        )
+        labelString.draw(at: NSPoint(
+            x: (labelWidth - labelString.size().width) / 2,
+            y: originY + (Layout.stackedRowHeight - labelString.size().height) / 2
+        ))
+
+        let graphX = labelWidth + Layout.stackedLabelGap
+        drawSparkline(
+            series,
+            capacity: capacity,
+            color: tint ?? rowInk,
+            in: NSRect(
+                x: graphX,
+                y: originY + (Layout.stackedRowHeight - Layout.stackedGraphHeight) / 2,
+                width: Layout.stackedGraphWidth,
+                height: Layout.stackedGraphHeight
+            ),
+            plotInset: 0.75,
+            lineWidth: 0.8,
+            cornerRadius: 2
+        )
+
+        let valueString = attributed(value, font: Layout.stackedValueFont, color: rowInk)
+        let valueX = graphX + Layout.stackedGraphWidth + Layout.stackedValueGap
+        valueString.draw(at: NSPoint(
+            x: valueX + valueWidth - valueString.size().width,
+            y: originY + (Layout.stackedRowHeight - valueString.size().height) / 2
+        ))
     }
 
     // MARK: - Elements
@@ -244,14 +364,20 @@ enum MenuBarRenderer {
     /// derives from the sample budget, so a young history draws in from
     /// the right instead of stretching across the full width.
     private static func drawSparkline(
-        _ values: [Double], capacity: Int, color: NSColor, in rect: NSRect
+        _ values: [Double],
+        capacity: Int,
+        color: NSColor,
+        in rect: NSRect,
+        plotInset: CGFloat = Layout.plotInset,
+        lineWidth: CGFloat = 1.2,
+        cornerRadius: CGFloat = Layout.graphCornerRadius
     ) {
         // The box: keeps an idle/empty graph visibly a graph, and gives
         // the plot a crisp frame (iStat look).
         let box = NSBezierPath(
             roundedRect: rect,
-            xRadius: Layout.graphCornerRadius,
-            yRadius: Layout.graphCornerRadius
+            xRadius: cornerRadius,
+            yRadius: cornerRadius
         )
         color.withAlphaComponent(0.12).setFill()
         box.fill()
@@ -261,7 +387,7 @@ enum MenuBarRenderer {
         let window = smoothed(Array(values.suffix(Layout.sparklineSamples)))
         guard window.count >= 2 else { return }
 
-        let plot = rect.insetBy(dx: Layout.plotInset, dy: Layout.plotInset)
+        let plot = rect.insetBy(dx: plotInset, dy: plotInset)
         let sampleBudget = min(Layout.sparklineSamples, capacity)
         let step = plot.width / CGFloat(max(sampleBudget - 1, 1))
         let startX = plot.maxX - step * CGFloat(window.count - 1)
@@ -294,7 +420,7 @@ enum MenuBarRenderer {
             NSGraphicsContext.current?.restoreGraphicsState()
         }
 
-        line.lineWidth = 1.2
+        line.lineWidth = lineWidth
         line.lineJoinStyle = .round
         line.lineCapStyle = .round
         color.setStroke()

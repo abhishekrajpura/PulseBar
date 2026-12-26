@@ -38,11 +38,14 @@ find Tests -name '*.swift' -print0 | xargs -0 swiftc \
     "${COMMON_FLAGS[@]}" \
     -module-name MonitorKitTests \
     -I "${BUILD_DIR}" -L "${BUILD_DIR}" -lMonitorKit \
+    -framework AppKit \
     -F "${FRAMEWORKS}" -framework Testing \
     -plugin-path "${PLUGINS}" \
     -Xlinker -rpath -Xlinker "${FRAMEWORKS}" \
     -Xlinker -rpath -Xlinker "${TESTING_LIBS}" \
     -o "${BUILD_DIR}/MonitorKitTests" \
+    Sources/PulseBar/MenuBar/MenuBarStyle.swift \
+    Sources/PulseBar/MenuBar/MenuBarRenderer.swift \
     Scripts/TestRunnerMain.swift
 
 echo "==> Running tests"

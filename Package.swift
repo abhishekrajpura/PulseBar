@@ -38,5 +38,10 @@ let package = Package(
             dependencies: ["MonitorKit"],
             path: "Tests/MonitorKitTests"
         ),
+        .testTarget(
+            name: "PulseBarTests",
+            dependencies: ["PulseBar"],
+            path: "Tests/PulseBarTests"
+        ),
     ]
 )
