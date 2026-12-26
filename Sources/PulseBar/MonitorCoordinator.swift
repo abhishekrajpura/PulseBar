@@ -49,6 +49,7 @@ final class MonitorCoordinator {
     private let memoryMonitor = MemoryMonitor()
     private let networkMonitor = NetworkMonitor()
     private let batteryMonitor = BatteryMonitor()
+    private let powerMonitor = PowerMonitor()
     private var samplingTask: Task<Void, Never>?
 
     // MARK: - Lifecycle
@@ -109,6 +110,9 @@ final class MonitorCoordinator {
 
         // Nil on desktops without an internal battery.
         snapshot.battery = await batteryMonitor.sample()
+
+        // Watts in/out. Nil on desktops, or when the Mac reports no figures.
+        snapshot.power = await powerMonitor.sample()
 
         return snapshot
     }

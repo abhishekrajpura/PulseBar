@@ -53,6 +53,10 @@ enum MenuBarRenderer {
         var gpuColor: NSColor?
         /// Compact mode hides the "CPU"/"GPU" captions.
         var showCaptions: Bool = true
+        /// Live watts label ("66W"); nil leaves the power readout out.
+        var powerText: String?
+        /// What the watts figure means; picks the glyph drawn with it.
+        var powerState: PowerReadout.State = .charging
     }
 
     // MARK: - Layout constants
@@ -97,6 +101,13 @@ enum MenuBarRenderer {
         static let valueFont = NSFont.monospacedDigitSystemFont(ofSize: 10.5, weight: .medium)
         static let stackedCaptionFont = NSFont.systemFont(ofSize: 6.5, weight: .bold)
         static let stackedValueFont = NSFont.monospacedDigitSystemFont(ofSize: 6.5, weight: .medium)
+
+        /// Power readout. Stacked: a glyph over the watts in a narrow
+        /// extra column. Single row: glyph, then watts.
+        static let stackedPowerGap: CGFloat = 4
+        static let stackedPowerGlyphSize = NSSize(width: 12, height: 7)
+        static let powerGlyphSize = NSSize(width: 9, height: 11)
+        static let powerGlyphGap: CGFloat = 2
     }
 
     // MARK: - Public API
@@ -150,7 +161,16 @@ enum MenuBarRenderer {
             sections.append(gpuSection)
         }
 
-        return render(sections: sections, monochrome: monochrome)
+        if let powerText = content.powerText {
+            sections.append([.power(powerText, content.powerState)])
+        }
+
+        let description = (
+            ["CPU and GPU usage"]
+                + [content.powerText.map { powerDescription($0, state: content.powerState) }]
+                .compactMap { $0 }
+        ).joined(separator: ", ")
+        return render(sections: sections, monochrome: monochrome, description: description)
     }
 
     /// Renders two tiny but legible metric rows in one status item:
@@ -166,11 +186,17 @@ enum MenuBarRenderer {
         let valueWidth = attributed(
             "100%", font: Layout.stackedValueFont, color: .black
         ).size().width
-        let width = ceil(
+        let metricsWidth = ceil(
             labelWidth + Layout.stackedLabelGap
                 + Layout.stackedGraphWidth + Layout.stackedValueGap
                 + valueWidth
         )
+        // Optional third column for the live watts.
+        let powerWidth = content.powerText.map {
+            max(wattsSlotWidth(for: $0, font: Layout.stackedValueFont),
+                Layout.stackedPowerGlyphSize.width)
+        }
+        let width = metricsWidth + (powerWidth.map { Layout.stackedPowerGap + ceil($0) } ?? 0)
         let size = NSSize(width: width, height: Layout.stackedHeight)
 
         let image = NSImage(size: size, flipped: false) { _ in
@@ -196,14 +222,55 @@ enum MenuBarRenderer {
                 valueWidth: valueWidth,
                 monochrome: monochrome
             )
+            if let powerText = content.powerText, let powerWidth {
+                drawStackedPower(
+                    powerText,
+                    state: content.powerState,
+                    in: NSRect(
+                        x: metricsWidth + Layout.stackedPowerGap, y: 0,
+                        width: powerWidth, height: Layout.stackedHeight
+                    ),
+                    monochrome: monochrome
+                )
+            }
             return true
         }
         image.isTemplate = monochrome
-        image.accessibilityDescription = [
-            "CPU \(content.cpuText ?? "unknown")",
-            "GPU \(content.gpuText ?? "unknown")",
-        ].joined(separator: ", ")
+        image.accessibilityDescription = (
+            [
+                "CPU \(content.cpuText ?? "unknown")",
+                "GPU \(content.gpuText ?? "unknown")",
+            ] + [content.powerText.map { powerDescription($0, state: content.powerState) }]
+                .compactMap { $0 }
+        ).joined(separator: ", ")
         return image
+    }
+
+    /// The watts column of the stacked layout: state glyph in the upper
+    /// row, the number in the lower row, both centred.
+    private static func drawStackedPower(
+        _ text: String,
+        state: PowerReadout.State,
+        in column: NSRect,
+        monochrome: Bool
+    ) {
+        let rowInk = ink(monochrome: monochrome)
+
+        drawPowerGlyph(
+            state,
+            color: rowInk.withAlphaComponent(monochrome ? 0.8 : 0.65),
+            fitting: Layout.stackedPowerGlyphSize,
+            centeredIn: NSRect(
+                x: column.minX, y: Layout.stackedRowHeight + Layout.stackedRowGap,
+                width: column.width, height: Layout.stackedRowHeight
+            )
+        )
+
+        let value = attributed(text, font: Layout.stackedValueFont, color: rowInk)
+        value.draw(at: NSPoint(
+            x: column.midX - value.size().width / 2,
+            y: (Layout.stackedRowHeight - value.size().height) / 2
+        ))
     }
 
     private static func drawStackedRow(
@@ -261,9 +328,14 @@ enum MenuBarRenderer {
         case value(String)
         case sparkline([Double], capacity: Int, tint: NSColor?)
         case bars([Double], tint: NSColor?)
+        /// State glyph followed by the live watts ("66W").
+        case power(String, PowerReadout.State)
 
         var width: CGFloat {
             switch self {
+            case .power(let text, _):
+                return Layout.powerGlyphSize.width + Layout.powerGlyphGap
+                    + wattsSlotWidth(for: text, font: Layout.valueFont)
             case .caption(let text):
                 return attributed(text, font: Layout.captionFont, color: .black).size().width
             case .value:
@@ -298,7 +370,11 @@ enum MenuBarRenderer {
 
     // MARK: - Composition
 
-    private static func render(sections: [[Element]], monochrome: Bool) -> NSImage {
+    private static func render(
+        sections: [[Element]],
+        monochrome: Bool,
+        description: String
+    ) -> NSImage {
         let sectionWidths = sections.map { section in
             section.map(\.width).reduce(0, +) + CGFloat(section.count - 1) * Layout.elementGap
         }
@@ -320,7 +396,7 @@ enum MenuBarRenderer {
             return true
         }
         image.isTemplate = monochrome
-        image.accessibilityDescription = "CPU and GPU usage"
+        image.accessibilityDescription = description
         return image
     }
 
@@ -354,7 +430,89 @@ enum MenuBarRenderer {
 
         case .bars(let values, let tint):
             drawBars(values, color: tint ?? ink, atX: x)
+
+        case .power(let text, let state):
+            drawPowerGlyph(
+                state,
+                color: ink.withAlphaComponent(monochrome ? 0.8 : 0.65),
+                fitting: Layout.powerGlyphSize,
+                centeredIn: NSRect(
+                    x: x, y: 0,
+                    width: Layout.powerGlyphSize.width, height: Layout.height
+                )
+            )
+            let string = attributed(text, font: Layout.valueFont, color: ink)
+            let slotX = x + Layout.powerGlyphSize.width + Layout.powerGlyphGap
+            let slotWidth = wattsSlotWidth(for: text, font: Layout.valueFont)
+            string.draw(at: NSPoint(
+                x: slotX + slotWidth - string.size().width,
+                y: (Layout.height - string.size().height) / 2
+            ))
         }
+    }
+
+    // MARK: - Power readout
+
+    /// Width reserved for a watts label. Digits are measured as "0", so
+    /// every reading with the same number of digits gets the same slot
+    /// and the item doesn't jitter as the watts change.
+    private static func wattsSlotWidth(for text: String, font: NSFont) -> CGFloat {
+        let template = String(text.map { $0.isNumber ? "0" : $0 })
+        return attributed(template, font: font, color: .black).size().width
+    }
+
+    /// Spoken/accessibility wording for the watts figure.
+    private static func powerDescription(_ text: String, state: PowerReadout.State) -> String {
+        switch state {
+        case .charging: return "charging at \(text)"
+        case .pluggedIn: return "charger \(text)"
+        case .onBattery: return "battery use \(text)"
+        }
+    }
+
+    /// State glyphs, created once.
+    private static let powerGlyphs: [PowerReadout.State: NSImage] = {
+        let names: [(PowerReadout.State, String)] = [
+            (.charging, "bolt.fill"),
+            (.pluggedIn, "powerplug.fill"),
+            (.onBattery, "battery.50percent"),
+        ]
+        let configuration = NSImage.SymbolConfiguration(pointSize: 9, weight: .bold)
+        return Dictionary(uniqueKeysWithValues: names.compactMap { state, name in
+            NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+                .withSymbolConfiguration(configuration)
+                .map { (state, $0) }
+        })
+    }()
+
+    /// Draws the glyph for a power state in `color`, scaled down to fit
+    /// `maximum` and centred in `rect`. Silently draws nothing if the
+    /// system lacks the symbol: the number alone still reads fine.
+    private static func drawPowerGlyph(
+        _ state: PowerReadout.State,
+        color: NSColor,
+        fitting maximum: NSSize,
+        centeredIn rect: NSRect
+    ) {
+        guard let glyph = powerGlyphs[state],
+              glyph.size.width > 0, glyph.size.height > 0,
+              let context = NSGraphicsContext.current?.cgContext
+        else { return }
+
+        let scale = min(maximum.width / glyph.size.width, maximum.height / glyph.size.height, 1)
+        let size = NSSize(width: glyph.size.width * scale, height: glyph.size.height * scale)
+        let target = NSRect(
+            x: rect.midX - size.width / 2, y: rect.midY - size.height / 2,
+            width: size.width, height: size.height
+        )
+
+        // Symbols draw in their own color; paint them inside a layer and
+        // recolor just that layer so the ink matches the text.
+        context.beginTransparencyLayer(auxiliaryInfo: nil)
+        glyph.draw(in: target)
+        color.setFill()
+        target.fill(using: .sourceAtop)
+        context.endTransparencyLayer()
     }
 
     // MARK: - Plot primitives

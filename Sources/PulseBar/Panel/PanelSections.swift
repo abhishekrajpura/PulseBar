@@ -189,6 +189,8 @@ struct NetworkSection: View {
 
 struct BatterySection: View {
     let snapshot: BatterySnapshot
+    /// Watts in/out; nil when the Mac reports none.
+    var power: PowerSnapshot?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -206,6 +208,15 @@ struct BatterySection: View {
                     StatItem(label: "Remaining", value: PanelFormat.minutes(toEmpty))
                 }
                 Spacer()
+            }
+
+            if let power {
+                HStack(spacing: 14) {
+                    ForEach(PowerReadout.rows(for: power)) { row in
+                        StatItem(label: row.label.capitalized, value: row.value)
+                    }
+                    Spacer()
+                }
             }
         }
     }

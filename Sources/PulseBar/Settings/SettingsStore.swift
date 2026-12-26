@@ -27,6 +27,7 @@ final class SettingsStore {
         static let gpuColor = "gpuColor"
         static let historySamples = "historySamples"
         static let compactMode = "compactMode"
+        static let showPowerReadout = "showPowerReadout"
     }
 
     /// Sampling cadences offered in the UI.
@@ -82,13 +83,17 @@ final class SettingsStore {
             : Self.defaultHistory
 
         compactMode = defaults.bool(forKey: Key.compactMode)
+
+        // On by default: the watt readout is the point of having it.
+        showPowerReadout = defaults.object(forKey: Key.showPowerReadout) as? Bool ?? true
     }
 
     // MARK: - Observers (AppKit side)
 
     @ObservationIgnored var onRefreshIntervalChange: ((Duration) -> Void)?
     @ObservationIgnored var onMenuBarStyleChange: ((MenuBarStyle) -> Void)?
-    /// Fired when any color/appearance setting (colors, compact) changes.
+    /// Fired when any color/appearance setting (colors, compact, watts
+    /// readout) changes.
     @ObservationIgnored var onAppearanceChange: (() -> Void)?
     @ObservationIgnored var onHistoryCapacityChange: ((Int) -> Void)?
 
@@ -160,6 +165,16 @@ final class SettingsStore {
             guard historySamples != oldValue else { return }
             defaults.set(historySamples, forKey: Key.historySamples)
             onHistoryCapacityChange?(historySamples)
+        }
+    }
+
+    /// Whether the menu bar item shows the live charging/drain watts.
+    var showPowerReadout: Bool {
+        didSet {
+            guard showPowerReadout != oldValue else { return }
+            defaults.set(showPowerReadout, forKey: Key.showPowerReadout)
+            Log.app.info("Power readout \(self.showPowerReadout ? "shown" : "hidden", privacy: .public)")
+            onAppearanceChange?()
         }
     }
 

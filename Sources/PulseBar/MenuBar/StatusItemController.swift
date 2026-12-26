@@ -50,6 +50,7 @@ final class StatusItemController: NSObject {
     private var styleItems: [NSMenuItem] = []
     private var intervalItems: [NSMenuItem] = []
     private var monochromeItem: NSMenuItem?
+    private var powerReadoutItem: NSMenuItem?
     private var cpuColorItems: [NSMenuItem] = []
     private var gpuColorItems: [NSMenuItem] = []
 
@@ -150,7 +151,11 @@ final class StatusItemController: NSObject {
         if style == .text {
             button.image = textStyleIcon
             button.imagePosition = .imageLeading
-            button.title = Self.title(cpu: latestSnapshot?.cpu, gpu: latestSnapshot?.gpu)
+            button.title = Self.title(
+                cpu: latestSnapshot?.cpu,
+                gpu: latestSnapshot?.gpu,
+                powerText: shownPower.flatMap(PowerReadout.menuBarText(for:))
+            )
             return
         }
 
@@ -160,6 +165,10 @@ final class StatusItemController: NSObject {
             content.cpuColor = settings.cpuColor.nsColor
             content.gpuColor = settings.gpuColor.nsColor
         }
+        if let power = shownPower {
+            content.powerText = PowerReadout.menuBarText(for: power)
+            content.powerState = PowerReadout.state(of: power)
+        }
 
         if let image = MenuBarRenderer.image(for: content, style: style) {
             // Offscreen-composed frame swapped in one assignment — the
@@ -168,6 +177,12 @@ final class StatusItemController: NSObject {
             button.imagePosition = .imageOnly
             button.title = ""
         }
+    }
+
+    /// The power reading to draw: nil when the user turned the readout
+    /// off or the Mac reports no watts (desktops).
+    private var shownPower: PowerSnapshot? {
+        settings.showPowerReadout ? latestSnapshot?.power : nil
     }
 
     /// Assembles renderer input from the latest data. Static + pure-ish
@@ -186,7 +201,7 @@ final class StatusItemController: NSObject {
     }
 
     /// Formats the `.text` style title.
-    static func title(cpu: CPUSnapshot?, gpu: GPUSnapshot?) -> String {
+    static func title(cpu: CPUSnapshot?, gpu: GPUSnapshot?, powerText: String? = nil) -> String {
         var text: String
         if let cpu {
             text = String(format: " %3.0f%%", (cpu.totalUsage * 100).rounded())
@@ -195,6 +210,9 @@ final class StatusItemController: NSObject {
         }
         if let utilization = gpu?.utilization {
             text += String(format: "  GPU %3.0f%%", (utilization * 100).rounded())
+        }
+        if let powerText {
+            text += "  \(powerText)"
         }
         return text
     }
@@ -264,6 +282,15 @@ final class StatusItemController: NSObject {
         settingsItem.target = self
         menu.addItem(settingsItem)
         menu.addItem(launchAtLoginItem)
+
+        let powerReadout = NSMenuItem(
+            title: "Show Charging Watts",
+            action: #selector(togglePowerReadout(_:)),
+            keyEquivalent: ""
+        )
+        powerReadout.target = self
+        menu.addItem(powerReadout)
+        powerReadoutItem = powerReadout
         menu.addItem(.separator())
 
         // Menu Bar Style ▸
@@ -369,6 +396,7 @@ final class StatusItemController: NSObject {
     private func refreshMenuState() {
         launchAtLoginItem.state = loginItemManager.isEnabled ? .on : .off
         monochromeItem?.state = settings.useColor ? .off : .on
+        powerReadoutItem?.state = settings.showPowerReadout ? .on : .off
 
         for item in styleItems {
             let raw = item.representedObject as? String
@@ -420,6 +448,11 @@ final class StatusItemController: NSObject {
 
     @objc private func openSettings(_ sender: NSMenuItem) {
         onOpenSettings?()
+    }
+
+    @objc private func togglePowerReadout(_ sender: NSMenuItem) {
+        settings.showPowerReadout.toggle()
+        refreshMenuState()
     }
 
     @objc private func toggleMonochrome(_ sender: NSMenuItem) {

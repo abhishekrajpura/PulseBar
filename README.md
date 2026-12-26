@@ -5,7 +5,9 @@ Swift 6 · AppKit + SwiftUI · MVVM · no third-party dependencies.
 
 **Features**: live CPU/GPU sparklines or per-core bars in the menu bar (colored or
 adaptive monochrome), a dropdown panel with 60s–5min history charts (CPU, GPU,
-memory, network, battery), a Settings window, launch at login, sleep/wake-aware
+memory, network, battery), live charging watts in the menu bar (what the
+charger is delivering, or what the Mac is drawing on battery), a Settings window,
+launch at login, sleep/wake-aware
 sampling, configurable refresh rate — at ~0.3% CPU and 13 MB of memory.
 
 **Using it**: left-click the menu bar item for the panel; right-click for options
@@ -83,6 +85,13 @@ PulseBar/
 │   │   ├── Battery/
 │   │   │   ├── BatterySnapshot.swift     # value types + IOPS dict parser (tested)
 │   │   │   └── BatteryMonitor.swift      # actor wrapping IOPowerSources
+│   │   ├── Power/
+│   │   │   ├── PowerSnapshot.swift       # watts value type + registry parser (tested)
+│   │   │   ├── LivePowerReading.swift    # live sensor figures + merge rules (tested)
+│   │   │   ├── SMCCodec.swift            # sensor message encode/decode, pure (tested)
+│   │   │   ├── SMCConnection.swift       # read-only session with the sensor controller
+│   │   │   ├── PowerMonitor.swift        # actor: registry base + live overlay
+│   │   │   └── PowerReadout.swift        # menu bar text + detail rows (tested)
 │   │   └── Support/
 │   │       ├── Log.swift                 # os.log loggers (subsystem dev.pulsebar)
 │   │       ├── MonitorError.swift        # typed errors with kern_return_t codes
@@ -176,8 +185,38 @@ Device name and the memory budget come from Metal (`MTLDevice.name`,
 **Not exposed by any public API** — these stay nil and the UI hides them:
 GPU frequency, power draw, and temperature. Reading them would require the
 private IOReport SPI (what `powermetrics` uses; undocumented, parts root-only)
-or model-specific SMC keys via the AppleSMC user client. PulseBar deliberately
-sticks to official interfaces.
+or model-specific SMC keys via the AppleSMC user client. For GPU metrics
+PulseBar sticks to official interfaces.
+
+## How charging watts are measured (the one exception to "official only")
+
+The menu bar shows one number: watts arriving from the charger when plugged
+in, or watts being drawn when on battery. The Battery card in the panel breaks
+it down: from charger (with the charger's rated watts), into/from battery, and
+what the Mac itself is using. Turn it off with "Show Charging Watts" in the
+right-click menu or in Settings › Appearance.
+
+Two sources, slow then live (`PowerMonitor`):
+
+1. **The `AppleSmartBattery` registry entry**, read with public IOKit calls.
+   Always the base: it knows whether a charger is connected and the charger's
+   rating. But the driver refreshes it only about **once a minute** (measured),
+   which is useless as a live readout.
+2. **The sensor controller (SMC)**, which refreshes every second. Four values
+   are read: `PDTR` (charger watts), `PSTR` (system watts), `B0AC` / `B0AV`
+   (battery current and voltage). These are laid over the base figures.
+
+The SMC part is a deliberate, contained exception to the app's official-API
+rule, because nothing official gives a live number. The calls themselves are
+public IOKit (`IOServiceOpen`, `IOConnectCallStructMethod`) and need no special
+permission, but the message format and sensor names are undocumented. So:
+read-only, Apple Silicon only, every value range-checked, and any failure falls
+back to the once-a-minute registry figures instead of breaking anything. If a
+future macOS changes the sensors, the number just gets slower to update.
+
+Each sensor read is a ~165 µs round trip to the controller (measured), so a
+reading is reused for 0.9 s: about 0.7 ms of work per second however fast the
+refresh rate is set.
 
 ## Memory & network
 
@@ -200,5 +239,6 @@ All steps complete:
 - [x] Step 4 — SwiftUI dropdown panel (60 s charts, memory, network, battery), color themes
 - [x] Step 5 — Settings window (login item, refresh rate, history length, style
       + live preview, compact mode, colors), sleep/wake handling
+- [x] Step 6 — live charging watts in the menu bar and the Battery card
 - [x] Step 6 — performance audit (0.3% CPU / 13 MB / leak-free), timer
       tolerance, XcodeGen spec, docs

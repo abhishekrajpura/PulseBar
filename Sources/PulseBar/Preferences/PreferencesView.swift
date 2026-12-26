@@ -29,7 +29,7 @@ struct PreferencesView: View {
             appearance
                 .tabItem { Label("Appearance", systemImage: "paintpalette") }
         }
-        .frame(width: 420, height: 360)
+        .frame(width: 420, height: 420)
         .onAppear { launchAtLogin = loginItems.isEnabled }
     }
 
@@ -101,6 +101,10 @@ struct PreferencesView: View {
                 Text("Compact mode hides the CPU/GPU captions.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                Toggle("Show charging watts", isOn: $settings.showPowerReadout)
+                Text("Live watts from the charger when plugged in, or the watts being drawn on battery.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
 
             Section("Colors") {
@@ -131,7 +135,7 @@ struct PreferencesView: View {
                 if settings.menuBarStyle == .text {
                     HStack(spacing: 3) {
                         Image(systemName: "cpu")
-                        Text(" 47%  GPU 82%")
+                        Text(" 47%  GPU 82%" + (settings.showPowerReadout ? "  \(Self.samplePowerText)" : ""))
                             .font(.system(size: 11, weight: .medium).monospacedDigit())
                     }
                     .foregroundStyle(.white)
@@ -155,8 +159,14 @@ struct PreferencesView: View {
             content.cpuColor = settings.cpuColor.nsColor
             content.gpuColor = settings.gpuColor.nsColor
         }
+        if settings.showPowerReadout {
+            content.powerText = Self.samplePowerText
+        }
         return MenuBarRenderer.image(for: content, style: settings.menuBarStyle)
     }
+
+    /// Sample watts for the preview.
+    private static let samplePowerText = "66W"
 
     /// Fixed sample data so the preview is stable while settings change.
     private static let sampleContent = MenuBarRenderer.Content(
