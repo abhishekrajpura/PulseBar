@@ -21,8 +21,9 @@ Scripts/build.sh release
 APP_DIR="build/PulseBar.app"
 echo "==> Packaging ${APP_DIR}"
 rm -rf "${APP_DIR}"
-mkdir -p "${APP_DIR}/Contents/MacOS"
+mkdir -p "${APP_DIR}/Contents/MacOS" "${APP_DIR}/Contents/Resources"
 cp Resources/Info.plist "${APP_DIR}/Contents/Info.plist"
+cp Resources/AppIcon.icns "${APP_DIR}/Contents/Resources/AppIcon.icns"
 cp build/release/PulseBar "${APP_DIR}/Contents/MacOS/PulseBar"
 
 # Ad-hoc signature: required on Apple Silicon for the binary to run at all,

@@ -1,5 +1,7 @@
 # PulseBar
 
+<img src="docs/icon.png" alt="PulseBar icon" width="96">
+
 A lightweight, native macOS menu bar CPU/GPU monitor in the spirit of iStat Menus.
 Swift 6 · AppKit + SwiftUI · MVVM · no third-party dependencies.
 
@@ -8,14 +10,37 @@ adaptive monochrome), a dropdown panel with 60s–5min history charts (CPU, GPU,
 memory, network, battery), live charging watts in the menu bar (what the
 charger is delivering, or what the Mac is drawing on battery), a Settings window,
 launch at login, sleep/wake-aware
-sampling, configurable refresh rate — at ~0.3% CPU and 13 MB of memory.
+sampling, configurable refresh rate. It uses about 1.5% of one CPU core at the
+default refresh rate.
 
 **Using it**: left-click the menu bar item for the panel; right-click for options
 (style, colors, refresh rate, Settings…, quit).
 
-## Requirements
+<img src="docs/panel.png" alt="PulseBar's dropdown with CPU, GPU, memory, network and battery cards" width="358">
 
-- macOS 14+ (Apple Silicon or Intel)
+## Install
+
+Needs macOS 14 or later on an Apple Silicon Mac (M1 or newer).
+
+1. [Download PulseBar.dmg](https://github.com/abhishekrajpura/PulseBar/releases/latest/download/PulseBar.dmg),
+   open it and drag PulseBar into Applications.
+2. Open PulseBar. macOS will say it can't verify the app. Close that warning
+   (don't choose Move to Trash).
+3. Go to **System Settings › Privacy & Security**, scroll down, click
+   **Open Anyway** next to PulseBar and confirm with your password. You only do
+   this once.
+
+Step 3 is needed because the app isn't notarized by Apple, which takes a paid
+developer account. If you'd rather not allow it, build it from source below.
+
+There is no Dock icon: look for it in the menu bar. It turns on launch at login
+the first time it runs; switch that off in the right-click menu. To remove it,
+turn off launch at login, quit it and drag it to the Trash.
+
+## Build requirements
+
+- macOS 14+ on Apple Silicon. The code also compiles for Intel, but it has
+  never been run on an Intel Mac, and the scripts build for Apple Silicon only.
 - Swift 6 toolchain (Xcode 16+, or Command Line Tools with Swift 6)
 
 ## Build & run
@@ -25,6 +50,7 @@ swift build                      # standard SwiftPM build
 swift run PulseBar               # run unbundled (dev loop)
 Scripts/spm-test.sh              # swift test (adds Testing framework paths for CLT-only machines)
 Scripts/package.sh --install     # package PulseBar.app, install to ~/Applications, launch
+Scripts/release.sh               # build and check build/PulseBar.dmg for download
 ```
 
 Alternative swiftc-direct path (no SwiftPM needed at all):
@@ -118,12 +144,15 @@ PulseBar/
 │           ├── PanelSections.swift        # CPU / GPU / Memory / Network / Battery
 │           └── PanelComponents.swift      # Swift Charts history chart, bars, stats
 ├── Resources/
-│   └── Info.plist                # bundle identity, LSUIElement
+│   ├── Info.plist                # bundle identity, version, LSUIElement
+│   └── AppIcon.icns              # drawn by Scripts/make-icon.swift
 ├── Scripts/
 │   ├── build.sh                  # direct-swiftc build (CLT workaround)
 │   ├── test.sh                   # standalone Swift Testing runner
 │   ├── TestRunnerMain.swift      # @main for the test runner
-│   └── package.sh                # .app bundle + codesign + install
+│   ├── package.sh                # .app bundle + codesign + install
+│   ├── make-icon.swift           # draws the app icon
+│   └── release.sh                # PulseBar.dmg for download
 └── Tests/
     └── MonitorKitTests/
         └── CPUUsageCalculatorTests.swift
@@ -156,9 +185,11 @@ PulseBar/
 - `os.log` unified logging (near-zero cost unless streamed).
 - Fixed-width value slots so the status item never re-layouts as digits change.
 
-**Measured** (M4 Pro, release build, 1 s refresh): 0.3–0.5% CPU, 13 MB memory
-footprint, flat over time; `leaks` reports only one-time framework XPC noise
-(~14 KB), no app-code leaks.
+**Measured** (version 0.2.0, M4 Pro, dropdown closed, 25 s each, 30 Dec 2026):
+about 1.5% of one CPU core at the default 1 s refresh and 3% at 0.5 s. Memory
+footprint is 17 MB after launch and about 40 MB once the dropdown has been
+opened. Before the live watts and cable readings were added it measured 0.3–0.5%
+CPU and 13 MB.
 
 ## How CPU usage is measured
 
@@ -271,5 +302,5 @@ All steps complete:
 - [x] Step 5 — Settings window (login item, refresh rate, history length, style
       + live preview, compact mode, colors), sleep/wake handling
 - [x] Step 6 — live charging watts in the menu bar and the Battery card
-- [x] Step 6 — performance audit (0.3% CPU / 13 MB / leak-free), timer
+- [x] Step 6 — performance audit, timer
       tolerance, XcodeGen spec, docs
