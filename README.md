@@ -304,3 +304,7 @@ All steps complete:
 - [x] Step 6 — live charging watts in the menu bar and the Battery card
 - [x] Step 6 — performance audit, timer
       tolerance, XcodeGen spec, docs
+
+## License
+
+[MIT](LICENSE)
