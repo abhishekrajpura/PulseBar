@@ -46,6 +46,7 @@ find Tests -name '*.swift' -print0 | xargs -0 swiftc \
     -o "${BUILD_DIR}/MonitorKitTests" \
     Sources/PulseBar/MenuBar/MenuBarStyle.swift \
     Sources/PulseBar/MenuBar/MenuBarRenderer.swift \
+    Sources/PulseBar/Panel/PanelFormat.swift \
     Scripts/TestRunnerMain.swift
 
 echo "==> Running tests"

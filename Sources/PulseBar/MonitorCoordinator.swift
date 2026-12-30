@@ -50,6 +50,7 @@ final class MonitorCoordinator {
     private let networkMonitor = NetworkMonitor()
     private let batteryMonitor = BatteryMonitor()
     private let powerMonitor = PowerMonitor()
+    private let cableMonitor = CableMonitor()
     private var samplingTask: Task<Void, Never>?
 
     // MARK: - Lifecycle
@@ -113,6 +114,9 @@ final class MonitorCoordinator {
 
         // Watts in/out. Nil on desktops, or when the Mac reports no figures.
         snapshot.power = await powerMonitor.sample()
+
+        // Also on battery: a cable to a phone or drive can be read too.
+        snapshot.cable = await cableMonitor.sample()
 
         return snapshot
     }

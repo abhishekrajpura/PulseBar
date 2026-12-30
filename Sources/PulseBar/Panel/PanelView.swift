@@ -53,7 +53,11 @@ struct PanelView: View {
 
             if let battery = model.snapshot.battery {
                 card {
-                    BatterySection(snapshot: battery, power: model.snapshot.power)
+                    BatterySection(
+                        snapshot: battery,
+                        power: model.snapshot.power,
+                        cable: model.snapshot.cable
+                    )
                 }
             }
 

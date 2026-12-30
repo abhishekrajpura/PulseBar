@@ -173,28 +173,3 @@ struct SegmentedBar: View {
         .clipShape(Capsule())
     }
 }
-
-// MARK: - Formatting helpers
-
-enum PanelFormat {
-    static func percent(_ fraction: Double) -> String {
-        "\(Int((fraction * 100).rounded()))%"
-    }
-
-    static func bytes(_ bytes: UInt64) -> String {
-        ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .memory)
-    }
-
-    /// Adaptive B/s → KB/s → MB/s rate.
-    static func rate(_ bytesPerSecond: Double) -> String {
-        let formatter = ByteCountFormatter()
-        formatter.countStyle = .binary
-        return formatter.string(fromByteCount: Int64(bytesPerSecond)) + "/s"
-    }
-
-    static func minutes(_ minutes: Int) -> String {
-        let hours = minutes / 60
-        let rest = minutes % 60
-        return hours > 0 ? "\(hours)h \(rest)m" : "\(rest)m"
-    }
-}

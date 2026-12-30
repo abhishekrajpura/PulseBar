@@ -19,6 +19,7 @@ public struct SystemSnapshot: Equatable, Sendable {
     public var network: NetworkSnapshot?
     public var battery: BatterySnapshot?
     public var power: PowerSnapshot?
+    public var cable: ChargingCable?
 
     public init(
         timestamp: Date = Date(),
@@ -27,7 +28,8 @@ public struct SystemSnapshot: Equatable, Sendable {
         memory: MemorySnapshot? = nil,
         network: NetworkSnapshot? = nil,
         battery: BatterySnapshot? = nil,
-        power: PowerSnapshot? = nil
+        power: PowerSnapshot? = nil,
+        cable: ChargingCable? = nil
     ) {
         self.timestamp = timestamp
         self.cpu = cpu
@@ -36,5 +38,6 @@ public struct SystemSnapshot: Equatable, Sendable {
         self.network = network
         self.battery = battery
         self.power = power
+        self.cable = cable
     }
 }

@@ -226,6 +226,29 @@ Each sensor read is a ~165 µs round trip to the controller (measured), so a
 reading is reused for 0.9 s: about 0.7 ms of work per second however fast the
 refresh rate is set.
 
+## What the cable can carry
+
+The Battery card shows what the USB-C cable is rated for, for example
+"Cable: Up to 100 W". Cables made for more than 60 W carry a small chip (the
+"e-marker") that states their limits; macOS publishes its answer in the IO
+registry (`IOPortTransportComponentCCUSBPDSOPp`). `ChargingCableParser` decodes
+it by the USB Power Delivery standard: 3 A = 60 W, 5 A = 100 W, 5 A at 50 V with
+extended power = 240 W. It covers the charging cable or, when not charging over
+USB-C, the cable to a phone or drive.
+
+- **"Not readable"** means the Mac got no answer, which doesn't settle whether
+  the cable has a chip. Basic 60 W cables have none, but also: only the side that powers
+  the chip can talk to it, and some chargers never hand that role to the Mac
+  (WhatCable found the same: github.com/darrylmorley/whatcable/issues/578). To
+  check such a cable, unplug the charger and connect a phone with it.
+- **"100 W or more"** means the chip wasn't read, but the charger agreed to more
+  than 3 A, which it may only do over a 5 A cable.
+- A rating is the cable's own claim, not a measurement.
+- The line is hidden when there is nothing to say: no cable, two device cables
+  whose chips both answer, or an old-style charger.
+- Reading the registry is public IOKit API, but these entries are not
+  documented by Apple. If a future macOS changes them, the line disappears.
+
 ## Memory & network
 
 - **Memory**: `host_statistics64(HOST_VM_INFO64)` with Activity Monitor's

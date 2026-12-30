@@ -191,6 +191,8 @@ struct BatterySection: View {
     let snapshot: BatterySnapshot
     /// Watts in/out; nil when the Mac reports none.
     var power: PowerSnapshot?
+    /// The charging cable, or the one to a device; nil when unknown.
+    var cable: ChargingCable?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -206,6 +208,12 @@ struct BatterySection: View {
                     StatItem(label: "Full In", value: PanelFormat.minutes(toFull))
                 } else if !snapshot.isPluggedIn, let toEmpty = snapshot.minutesToEmpty {
                     StatItem(label: "Remaining", value: PanelFormat.minutes(toEmpty))
+                }
+                // Shares this row so the panel keeps its height when a
+                // cable comes or goes.
+                if let cable {
+                    StatItem(label: "Cable", value: cable.text)
+                        .help(cable.explanation)
                 }
                 Spacer()
             }

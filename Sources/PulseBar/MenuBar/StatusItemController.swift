@@ -72,15 +72,22 @@ final class StatusItemController: NSObject {
 
     // MARK: - Panel
 
-    private lazy var popover: NSPopover = {
-        let popover = NSPopover()
-        popover.behavior = .transient
-        popover.animates = true
-        popover.contentViewController = NSHostingController(
+    private lazy var panelController: NSHostingController<PanelView> = {
+        let controller = NSHostingController(
             rootView: PanelView(model: panelModel) { [weak self] in
                 self?.showMenuFromPanel()
             }
         )
+        // Lets the popover follow the panel if its height changes.
+        controller.sizingOptions = .preferredContentSize
+        return controller
+    }()
+
+    private lazy var popover: NSPopover = {
+        let popover = NSPopover()
+        popover.behavior = .transient
+        popover.animates = true
+        popover.contentViewController = panelController
         return popover
     }()
 
@@ -231,6 +238,11 @@ final class StatusItemController: NSObject {
         }
     }
 
+    private static let unlimitedSize = NSSize(
+        width: CGFloat.greatestFiniteMagnitude,
+        height: CGFloat.greatestFiniteMagnitude
+    )
+
     private func togglePanel() {
         if popover.isShown {
             popover.performClose(nil)
@@ -242,6 +254,10 @@ final class StatusItemController: NSObject {
         if let latestSnapshot, let latestHistory {
             panelModel.apply(snapshot: latestSnapshot, history: latestHistory)
         }
+        // The popover is placed using the size it has at this moment. Left
+        // to find its size after opening, it grew around its middle and its
+        // top half ended up above the screen.
+        popover.contentSize = panelController.sizeThatFits(in: Self.unlimitedSize)
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         Log.ui.debug("Panel opened")
     }
