@@ -15,7 +15,9 @@ public struct LivePowerReading: Equatable, Sendable {
     /// Power arriving from the charger, watts.
     public var adapterInputWatts: Double?
 
-    /// Power the Mac itself is using, watts.
+    /// Power the Mac itself is using, watts, as its own sensor reports
+    /// it. That sensor runs one reading behind the others, so this is
+    /// only the fallback for the balanced figure.
     public var systemLoadWatts: Double?
 
     /// Battery current, milliamps: positive charging, negative draining.
@@ -49,15 +51,42 @@ extension PowerSnapshot {
     /// Below this, charger input counts as "nothing arriving".
     static let minimumChargerWatts = 0.5
 
+    /// A running Mac always uses more than this. A smaller (or negative)
+    /// balance means the two figures behind it disagree, not a real load.
+    static let minimumLoadWatts = 0.5
+
     /// A live watt figure, or nil when it is missing or not believable.
     private static func believable(_ watts: Double?) -> Double? {
         guard let watts, PowerTelemetryParser.plausible(watts) else { return nil }
         return watts
     }
 
+    /// What the Mac is using, worked out from the charger and battery
+    /// figures of one sensor reading: what arrives, minus what goes into
+    /// the battery (a draining battery adds to it instead).
+    ///
+    /// Why not simply the sensor's own figure: that one runs a reading
+    /// behind the charger and battery sensors. Measured on an M4 Pro
+    /// (29 Dec 2026, 150 one-second readings), the three figures of one
+    /// reading were 4.6 W apart on average and up to 18 W apart when the
+    /// load changed; with the sensor's figure taken one reading later
+    /// they were 0.3 W apart. This balance is that same number without
+    /// the delay, so the three rows always describe the same moment.
+    ///
+    /// - Returns: Nil when either figure is missing or the result is not
+    ///   a believable load; the caller then keeps the sensor's figure.
+    static func balancedLoadWatts(arrivingWatts: Double?, batteryWatts: Double?) -> Double? {
+        guard let arrivingWatts, let batteryWatts else { return nil }
+        let load = arrivingWatts - batteryWatts
+        guard load >= minimumLoadWatts, PowerTelemetryParser.plausible(load) else { return nil }
+        return load
+    }
+
     /// Returns a copy with any believable live figures laid over this
     /// snapshot's slower ones. Figures the live reading lacks (or reports
-    /// implausibly) keep their existing values.
+    /// implausibly) keep their existing values. What the Mac is using is
+    /// balanced from the live charger and battery figures when both are
+    /// there (see ``balancedLoadWatts(arrivingWatts:batteryWatts:)``).
     public func applying(_ live: LivePowerReading) -> PowerSnapshot {
         let liveInput: Double? = Self.believable(live.adapterInputWatts)
         let liveLoad: Double? = Self.believable(live.systemLoadWatts)
@@ -75,12 +104,22 @@ extension PowerSnapshot {
         let isConnected = (isExternalConnected && !(nothingArriving && isDraining))
             || (liveInput ?? 0) >= Self.minimumChargerWatts
 
+        // Only live figures go into the balance: a slow figure can be a
+        // minute old and would not belong to this reading. On battery
+        // what arrives counts as zero, but only when the charger sensor
+        // is there to say so: without it, a charger plugged in since the
+        // last slow refresh could not be seen.
+        let liveBalance = Self.balancedLoadWatts(
+            arrivingWatts: isConnected ? liveInput : liveInput.map { _ in 0 },
+            batteryWatts: liveBattery
+        )
+
         return PowerSnapshot(
             timestamp: timestamp,
             isExternalConnected: isConnected,
             batteryWatts: liveBattery ?? batteryWatts,
             adapterInputWatts: isConnected ? (liveInput ?? adapterInputWatts) : nil,
-            systemLoadWatts: liveLoad ?? systemLoadWatts,
+            systemLoadWatts: liveBalance ?? liveLoad ?? systemLoadWatts,
             adapterRatedWatts: isConnected ? adapterRatedWatts : nil,
             isLive: isLive || liveInput != nil || liveLoad != nil || liveBattery != nil
         )

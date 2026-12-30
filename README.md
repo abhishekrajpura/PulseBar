@@ -206,6 +206,14 @@ Two sources, slow then live (`PowerMonitor`):
    are read: `PDTR` (charger watts), `PSTR` (system watts), `B0AC` / `B0AV`
    (battery current and voltage). These are laid over the base figures.
 
+"Mac is using" is not shown straight from `PSTR`: that sensor runs one reading
+behind the other three (measured: the three figures of one reading were 4.6 W
+apart on average, 0.3 W apart with `PSTR` taken a second later). It is worked
+out as charger watts minus battery watts from the same reading, so the three
+rows describe the same moment and add up (to the rounding of one decimal).
+`PSTR` is the fallback when either of those is missing or the balance comes out
+below 0.5 W; the rows may then be a second apart, as before.
+
 The SMC part is a deliberate, contained exception to the app's official-API
 rule, because nothing official gives a live number. The calls themselves are
 public IOKit (`IOServiceOpen`, `IOConnectCallStructMethod`) and need no special

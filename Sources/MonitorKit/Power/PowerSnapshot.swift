@@ -32,6 +32,8 @@ public struct PowerSnapshot: Equatable, Sendable {
     public var adapterInputWatts: Double?
 
     /// Power the Mac itself is using (battery charging not included).
+    /// With live sensors this is the balance of the charger and battery
+    /// figures, so all three describe the same moment.
     public var systemLoadWatts: Double?
 
     /// The charger's rated maximum (for example 70). Nil when unknown or
