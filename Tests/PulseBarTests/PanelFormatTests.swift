@@ -17,6 +17,15 @@ struct PanelFormatTests {
         #expect(PanelFormat.rate(0.4) == "0 KB/s")
     }
 
+    @MainActor
+    @Test("History labels say the time covered at the chosen refresh rate")
+    func historyLabels() {
+        #expect(SettingsStore.historyLabel(samples: 60, refreshSeconds: 1) == "1 minute")
+        #expect(SettingsStore.historyLabel(samples: 60, refreshSeconds: 0.5) == "30 seconds")
+        #expect(SettingsStore.historyLabel(samples: 300, refreshSeconds: 0.5) == "2.5 minutes")
+        #expect(SettingsStore.historyLabel(samples: 60, refreshSeconds: 5) == "5 minutes")
+    }
+
     @Test("Real traffic keeps its adaptive units")
     func rates() {
         #expect(PanelFormat.rate(2_048) == "2 KB/s")

@@ -62,8 +62,11 @@ struct PreferencesView: View {
                     }
                 }
                 Picker("History length", selection: $settings.historySamples) {
-                    ForEach(SettingsStore.historyOptions, id: \.samples) { option in
-                        Text(option.label).tag(option.samples)
+                    ForEach(SettingsStore.historyOptions, id: \.self) { samples in
+                        Text(SettingsStore.historyLabel(
+                            samples: samples,
+                            refreshSeconds: settings.refreshIntervalSeconds
+                        )).tag(samples)
                     }
                 }
             } footer: {
@@ -150,6 +153,7 @@ struct PreferencesView: View {
             RoundedRectangle(cornerRadius: 6, style: .continuous)
                 .fill(Color(white: 0.12))
         )
+        .environment(\.colorScheme, .dark)
     }
 
     private var previewImage: NSImage? {
@@ -163,6 +167,20 @@ struct PreferencesView: View {
             content.powerText = Self.samplePowerText
         }
         return MenuBarRenderer.image(for: content, style: settings.menuBarStyle)
+            .map(Self.forDarkBackdrop)
+    }
+
+    /// Color images pick their text color from the system appearance, which
+    /// is black in light mode and unreadable on the preview's dark backdrop.
+    /// Template images follow the view's color scheme instead.
+    private static func forDarkBackdrop(_ source: NSImage) -> NSImage {
+        guard !source.isTemplate else { return source }
+        return NSImage(size: source.size, flipped: false) { rect in
+            NSAppearance(named: .darkAqua)?.performAsCurrentDrawingAppearance {
+                source.draw(in: rect)
+            }
+            return true
+        }
     }
 
     /// Sample watts for the preview.

@@ -33,12 +33,9 @@ final class SettingsStore {
     /// Sampling cadences offered in the UI.
     static let availableIntervals: [Double] = [0.5, 1, 2, 5]
 
-    /// History lengths offered in the UI (samples ≙ seconds at 1 Hz).
-    static let historyOptions: [(samples: Int, label: String)] = [
-        (60, "1 minute"),
-        (120, "2 minutes"),
-        (300, "5 minutes"),
-    ]
+    /// History lengths offered in the UI, in samples. How long each one lasts
+    /// depends on the refresh rate: see `historyLabel`.
+    static let historyOptions = [60, 120, 300]
 
     private static let intervalBounds = 0.5...10.0
     private static let historyBounds = 30...600
@@ -53,6 +50,17 @@ final class SettingsStore {
             return "\(Int(seconds)) seconds"
         }
         return String(format: "%.1f seconds", seconds)
+    }
+
+    /// "30 seconds" / "1 minute" / "2.5 minutes": how much time `samples`
+    /// readings cover at the given refresh rate.
+    static func historyLabel(samples: Int, refreshSeconds: Double) -> String {
+        let seconds = Double(samples) * refreshSeconds
+        if seconds < 60 { return intervalLabel(seconds) }
+        let minutes = seconds / 60
+        if minutes == 1 { return "1 minute" }
+        let isWhole = minutes.truncatingRemainder(dividingBy: 1) == 0
+        return String(format: isWhole ? "%.0f minutes" : "%.1f minutes", minutes)
     }
 
     // MARK: - Storage
